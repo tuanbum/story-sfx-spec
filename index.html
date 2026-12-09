@@ -936,8 +936,8 @@ function vSpec(){const iss=issues(),nL=P.stories.reduce((n,s)=>n+s.layers.length
  <div class="card"><h3 style="font-size:17px;margin-bottom:10px">Export</h3>
   <div class="exg"><button class="btn pri" data-a="sheet">${ic('spec')} Spec sheet (print / PDF)</button><button class="btn" data-a="dlJson">${ic('download')} Spec JSON</button><button class="btn" data-a="cpJson">${ic('copy')} Copy JSON</button><button class="btn" data-a="dlMd">${ic('download')} Markdown</button><button class="btn" data-a="cpMd">${ic('copy')} Copy Markdown</button><button class="btn" data-a="dlCsv">${ic('download')} CSV</button><button class="btn" data-a="dlBundle">${ic('download')} Bundle with audio + images</button></div>
   <h3 style="font-size:17px;margin:18px 0 10px">Mobile preview</h3>
-  <div class="exg"><button class="btn pri" data-a="pubPreview">${ic('download')} Publish mobile preview</button><button class="btn" data-a="openPreview">${ic('play')} Open preview on this device</button><button class="btn" data-a="cpPreview">${ic('copy')} Copy phone link</button></div>
-  <p class="hint">“Publish mobile preview” saves <b>project.json</b> (stories, sounds and images in one file). Put it in the GitHub repo as <b>preview/project.json</b>; the phone link then plays it. Phone link: <b>${esc(pvLink())}</b></p>
+  <div class="exg"><button class="btn pri" data-a="pubPreview">${ic('download')} Publish mobile preview</button><button class="btn" data-a="openPreview">${ic('play')} Open preview on this device</button><button class="btn" data-a="cpPreview">${ic('copy')} Copy phone link</button><button class="btn" data-a="pvRename">${pvName()?'Name: '+esc(pvName())+' · change':'Set your name'}</button></div>
+  <p class="hint">${pvName()?`1. “Publish mobile preview” downloads <b>${esc(pvName())}.json</b> (stories, sounds and images in one file).<br>2. Upload it to the repo’s <b>preview/</b> folder${pvUpload()?` — <a href="${pvUpload()}" target="_blank" rel="noopener">open the upload page</a>`:''}. Upload again with the same name to update it.<br>3. Your phone link, ready about a minute later: <b>${esc(pvLink())}</b>`:'Set your name first. Each person gets their own preview file and phone link.'}</p>
   <h3 style="font-size:17px;margin:18px 0 10px">Import</h3>
   <div class="exg"><button class="btn" data-a="import">${ic('upload')} Import spec or bundle</button><button class="btn dan" data-a="newProject">${ic('trash')} Start an empty project</button><button class="btn" data-a="demo">Reload demo</button></div>
   <p class="hint">Importing replaces this project (you can undo). A spec without audio keeps file names, so dropping the files into the Library relinks them.</p>
@@ -1043,7 +1043,20 @@ async function pvBoot(){ui.view='preview';
   for(const [id,url] of Object.entries({...(j.audio||{}),...(j.images||{})}))PVMEM.set(id,fromDataURL(url));
   return fromSpec(j)}catch(e){pvState='error';P=blank('Preview');render();pvBind();return null}}
 async function bundleJSON(){const j=specJSON();j.audio={};j.images={};for(const a of P.assets){const b=await DB.get('blobs',a.id);if(b)j.audio[a.id]=await toDataURL(b)}for(const s of P.stories)if(s.imageId){const b=await DB.get('blobs',s.imageId);if(b)j.images[s.imageId]=await toDataURL(b)}return JSON.stringify(j)}
-const pvLink=()=>location.href.split(/[?#]/)[0].replace(/index\.html$/,'')+'?preview';
+const pvBase=()=>location.href.split(/[?#]/)[0].replace(/index\.html$/,'');
+const pvSlug=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+const pvName=()=>{try{return localStorage.getItem('pv-name')||''}catch(e){return ''}};
+const pvLink=(n=pvName())=>pvBase()+(n?'?preview=preview/'+n+'.json':'?preview');
+/* GitHub upload page for the preview folder, when served from <owner>.github.io/<repo>/ */
+const pvUpload=()=>{const m=location.hostname.match(/^([^.]+)\.github\.io$/),r=location.pathname.split('/')[1];return m&&r?`https://github.com/${m[1]}/${r}/upload/main/preview`:''};
+function askName(){return new Promise(res=>{const m=$('#modal'),cur0=pvName();
+ m.innerHTML=`<div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mt"><h3 id="mt">Your preview name</h3><p>Your phone link and preview file use this name, so each person gets their own. Letters and numbers, e.g. “anna”.</p><input class="inp" id="pvn" maxlength="40" autocomplete="off" value="${esc(cur0)}" placeholder="anna" style="width:100%;margin:4px 0 6px"><p class="hint" id="pvnl" style="word-break:break-all"></p><div class="r2"><button class="btn" data-m="0">Cancel</button><button class="btn pri" data-m="1">Save</button></div></div>`;m.hidden=false;
+ const inp=m.querySelector('#pvn'),lab=m.querySelector('#pvnl'),show=()=>{const v=pvSlug(inp.value);lab.textContent=v?'File: '+v+'.json · Link: '+pvLink(v):''};show();inp.oninput=show;
+ const done=v=>{m.hidden=true;m.innerHTML='';m.onclick=null;document.removeEventListener('keydown',k);res(v)},
+  ok=()=>{const v=pvSlug(inp.value);if(!v){inp.focus();return}try{localStorage.setItem('pv-name',v)}catch(e){}done(v)},
+  k=e=>{if(e.key==='Escape')done(null);else if(e.key==='Enter'&&e.target===inp)ok()};
+ document.addEventListener('keydown',k);m.onclick=e=>{const b=e.target.closest('[data-m]');if(b){b.dataset.m==='1'?ok():done(null)}else if(e.target===m)done(null)};inp.focus();inp.select()})}
+const needName=async()=>pvName()||await askName();
 async function bundle(){toast('Packing files…');const j=specJSON();j.audio={};j.images={};for(const a of P.assets){const b=await DB.get('blobs',a.id);if(b)j.audio[a.id]=await toDataURL(b)}for(const s of P.stories)if(s.imageId){const b=await DB.get('blobs',s.imageId);if(b)j.images[s.imageId]=await toDataURL(b)}download(slug()+'-bundle.json',JSON.stringify(j),'application/json')}
 async function importFile(f){try{const j=JSON.parse(await f.text()),p=fromSpec(j);
  if(!await ask('Replace this project?',`“${p.name}” has ${p.stories.length} stories${j.audio?' with its audio':''}. Your current project will be replaced (you can undo).`,'Import'))return;
@@ -1157,11 +1170,12 @@ const A={
  dlMd:()=>download(slug()+'-sfx-spec.md',md(),'text/markdown'),cpMd:()=>copy(md(),'Markdown'),
  dlCsv:()=>download(slug()+'-sfx.csv',csv(),'text/csv'),
  dlBundle:()=>bundle(),
- pubPreview:async()=>{toast('Packing the preview…');download('project.json',await bundleJSON(),'application/json')},
+ pubPreview:async()=>{const n=await needName();if(!n)return;toast('Packing the preview…');download(n+'.json',await bundleJSON(),'application/json');if(ui.view==='spec')render()},
+ pvRename:async()=>{if(await askName())render()},
  pvMenu:b=>{const w=b.parentElement,open=w.querySelector('.amenu');if(open){open.remove();b.setAttribute('aria-expanded','false');return}
-  w.insertAdjacentHTML('beforeend',`<div class="amenu" role="menu"><button role="menuitem" data-a="openPreview"><span class="kt">${ic('play')}</span><b>Preview on browser</b><small>Opens your current project in a new tab, phone-sized.</small></button><button role="menuitem" data-a="cpPreview"><span class="kt">${ic('copy')}</span><b>Copy link</b><small>The phone link. It plays the preview published to GitHub.</small></button></div>`);b.setAttribute('aria-expanded','true');w.querySelector('.amenu button').focus()},
+  w.insertAdjacentHTML('beforeend',`<div class="amenu" role="menu"><button role="menuitem" data-a="openPreview"><span class="kt">${ic('play')}</span><b>Preview on browser</b><small>Opens your current project in a new tab, phone-sized.</small></button><button role="menuitem" data-a="cpPreview"><span class="kt">${ic('copy')}</span><b>Copy link</b><small>${pvName()?'Your phone link (“'+esc(pvName())+'”). It plays '+esc(pvName())+'.json from GitHub.':'Your own phone link. You pick a name the first time.'}</small></button></div>`);b.setAttribute('aria-expanded','true');w.querySelector('.amenu button').focus()},
  openPreview:()=>{$('.amenu')?.remove();const w=window.open('?preview=local','_blank');if(!w)toast('Pop-up blocked — open '+pvLink()+'=local')},
- cpPreview:()=>($('.amenu')?.remove(),copy(pvLink(),'Phone link')),
+ cpPreview:async()=>{$('.amenu')?.remove();const n=await needName();if(!n)return;copy(pvLink(n),'Your phone link');if(ui.view==='spec')render()},
  import:()=>$('#importIn').click(),
  newProject:async()=>{if(!await ask('Start an empty project?','Stories, music and SFX are cleared. Audio files stay in the Library. You can undo.','Clear',true))return;E.stop();edit(()=>{const p=blank('Untitled project');p.assets=P.assets;p.stories=[newStory({name:'Story 1'})];P=p});ui.storyId=null;ui.sel=null;afterLoad()},
  demo:async()=>{if(!await ask('Reload the demo?','Replaces this project with the sample stories and fresh placeholder sounds. You can undo.','Reload'))return;E.stop();const p=await seed();edit(()=>{P=p});ui.storyId=null;ui.sel=null;afterLoad()}
