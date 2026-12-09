@@ -77,6 +77,10 @@ main{min-height:0;overflow:hidden;position:relative}
 .hint{font-size:12px;color:var(--mute)}
 /* story strip */
 .strip{display:flex;gap:14px;overflow-x:auto;padding:6px 4px 12px;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+.fw.dragging{opacity:.35}
+.fw.dl::before,.fw.dr::after{content:"";position:absolute;top:0;bottom:24px;width:3px;border-radius:2px;background:var(--sfx);z-index:5}
+.fw.dl::before{left:-8px}.fw.dr::after{right:-8px}
+.fw[draggable=true] .fr{cursor:grab}
 .fw{flex:none;width:var(--fw);display:flex;flex-direction:column;gap:6px;scroll-snap-align:start;position:relative}
 .fr{position:relative;width:100%;aspect-ratio:393/852;border-radius:14px;background:var(--pan2);border:1px solid var(--line);overflow:hidden;cursor:pointer;transition:transform .15s}
 .fr:hover{border-color:var(--pan3)}
@@ -708,22 +712,8 @@ function wav(buf){const ch=buf.getChannelData(0),n=ch.length,b=new ArrayBuffer(4
  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,buf.sampleRate,true);v.setUint32(28,buf.sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
  for(let i=0;i<n;i++){const s=clamp(ch[i],-1,1);v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}return new Blob([b],{type:'audio/wav'})}
 async function seed(){
- const p=blank('Wrapped stories'),A={};
- for(const [name,k,kind] of [['whoosh.wav','whoosh','sfx'],['chime.wav','chime','sfx'],['pop.wav','pop','sfx'],['tap-click.wav','click','sfx'],['counter-tick.wav','tick','sfx'],['rain-ambience.wav','rain','sfx'],['theme-pad.wav','pad','bgm'],['outro-swell.wav','swell','bgm']]){
-  try{const b=await synth(k),blob=wav(b),id=uid();await DB.put('blobs',id,blob);have.add(id);p.assets.push({id,name,kind,mime:'audio/wav',size:blob.size,duration:Math.round(b.duration*1000)});A[k]=id}catch(e){}}
- const s1=newStory({name:'Intro',notes:'Logo reveal, then the title card slides up.'});
- s1.layers=[newLayer({name:'Logo whoosh',assetId:A.whoosh,startMs:200,volume:.9,duckBgm:.45}),newLayer({name:'Title chime',assetId:A.chime,startMs:1400,volume:.7,fadeOutMs:300})];
- const s2=newStory({name:'Top artist',notes:'Artist photo fills the screen; three stat bubbles pop in.'});
- s2.layers=[newLayer({name:'Stat pops',assetId:A.pop,startMs:2500,mode:'count',loopCount:3,gapMs:250,volume:.6,rateVariance:.08,group:'ui'})];
- const s3=newStory({name:'Minutes listened',notes:'Counter rolls up and ticks, then lands with a chime.'});
- const ticks=newLayer({name:'Counter ticks',assetId:A.tick,startMs:800,endMs:5200,mode:'random',waitMinMs:40,waitMaxMs:180,volume:.5,volumeVariance:.15,rateVariance:.1,group:'ui'});
- s3.layers=[ticks,newLayer({name:'Count lands',assetId:A.chime,trigger:'after',afterId:ticks.id,startMs:120,volume:.8,duckBgm:.5,haptic:'success'})];
- const s4=newStory({name:'Top songs',durationMs:12000,notes:'List of top 5; soft rain bed under the music.'});
- s4.layers=[newLayer({name:'Rain bed',assetId:A.rain,startMs:500,endMs:11000,mode:'loop',volume:.35,fadeInMs:1200,fadeOutMs:1500,group:'ambience'}),newLayer({name:'Row tap',assetId:A.click,trigger:'tap',volume:.8,haptic:'light',group:'ui'})];
- const s5=newStory({name:'Share your recap',advance:'action',actionName:'tap_share',ctaLabel:'Share',notes:'Stays until the user taps Share or swipes on.'});
- s5.layers=[newLayer({name:'Card appears',assetId:A.whoosh,startMs:300,volume:.7}),newLayer({name:'Share tap',assetId:A.pop,trigger:'event',eventName:'tap_share',volume:.9,haptic:'medium',priority:'high'})];
- p.stories=[s1,s2,s3,s4,s5];
- p.bgm=[newBgm({name:'Main theme',assetId:A.pad||null,volume:.5,fadeInMs:1500,fromId:s1.id,toId:s4.id}),newBgm({name:'Outro swell',assetId:A.swell||null,volume:.6,loop:false,fadeInMs:800,fromId:s5.id,toId:s5.id})];
+ const p=blank('Wrapped stories');
+ p.stories=[newStory({name:'Start page'}),newStory({name:'Intro'})];
  return p;
 }
 
@@ -750,7 +740,7 @@ function vStories(){
 function rStrip(){const el=$('#strip');if(!el)return;const pi=E.playing?sIdx(E.storyId):ui.paused?sIdx(ui.pauseStory):-1;
  el.innerHTML=P.stories.map((s,i)=>{const on=s.id===ui.storyId,url=s.imageId&&imgURL.get(s.imageId);if(s.imageId&&!imgURL.has(s.imageId))loadImg(s.imageId);
   const w=pi<0?0:i<pi?100:i===pi?clamp(ui.playhead/s.durationMs*100,0,100):0;
-  return `<div class="fw ${on?'on':''}"><div class="fr ${on?'on':''}" data-a="pick" data-id="${s.id}" role="button" tabindex="0" aria-label="Story ${i+1}: ${esc(s.name)}" title="${on?'Tap to play this story’s Click / Trigger sounds':'Select story'}">
+  return `<div class="fw ${on?'on':''}" draggable="true" data-sid="${s.id}"><div class="fr ${on?'on':''}" data-a="pick" data-id="${s.id}" role="button" tabindex="0" aria-label="Story ${i+1}: ${esc(s.name)}" title="${on?'Tap to play this story’s Click / Trigger sounds':'Select story'}">
    <div class="pg"><i id="pg-${s.id}" style="width:${w}%"></i></div>
    ${url?`<img src="${url}" alt="">`:''}
    <span class="bdg no">${i+1}</span>
@@ -900,8 +890,8 @@ function rng2(f,label,min,max,val,attr='data-f',cls=''){const v=Math.round(val)/
 function vLib(){const f=ui.lfilter.toLowerCase(),list=P.assets.filter(a=>(ui.lkind==='all'||a.kind===ui.lkind)&&(!f||a.name.toLowerCase().includes(f)));
  const total=P.assets.reduce((n,a)=>n+(a.size||0),0),missing=P.assets.filter(a=>!have.has(a.id)).length;
  $('#main').innerHTML=`<div class="pagew"><div class="page">
- <div class="ph2"><h1>Library</h1><p>Every audio file in this project, stored in this browser. The demo sounds are generated placeholders — replace them with your own.</p></div>
- <div class="drop" id="drop">${ic('upload')}<b>Drop audio files here</b><p>MP3, WAV, OGG, M4A, FLAC. Long files or names with “bgm”, “music” or “theme” are filed as music. A file with the same name as a missing one relinks to it.</p><button class="btn pri" data-a="upload">Choose files</button></div>
+ <div class="ph2"><h1>Library</h1><p>Every audio file in this project, stored in this browser. Add your sound effects and music here.</p></div>
+ <div class="drop" id="drop">${ic('upload')}<b>Drop audio files here</b><p>MP3, WAV, OGG, M4A, FLAC. Long files or names with “bgm”, “music” or “theme” are filed as music. A file with the same name as a missing one relinks to it.</p><button class="btn pri" data-a="upload">Choose files</button></div>${P.assets.length?`<div class="exg" style="margin:12px 0"><button class="btn" data-a="dlZip">${ic('download')} Download all audio (zip)</button></div>`:''}
  <div class="lbar"><input class="inp" id="lfilter" placeholder="Search files" value="${esc(ui.lfilter)}" aria-label="Search files"><select data-ac="lkind" aria-label="Filter by kind">${opt([['all','All'],['sfx','SFX'],['bgm','Music']],ui.lkind)}</select><span class="hint">${P.assets.length} files · ${sz(total)}${missing?` · <b style="color:var(--err)">${missing} missing</b>`:''}</span></div>
  <div class="card" style="padding:0">
   <div class="arow hd"><span></span><span>Name</span><span>Kind</span><span style="text-align:right">Length</span><span style="text-align:right">Size</span><span style="text-align:right">Used</span><span></span></div>
@@ -934,12 +924,12 @@ function vSpec(){const iss=issues(),nL=P.stories.reduce((n,s)=>n+s.layers.length
  <div class="stats"><div class="stat"><b>${P.stories.length}</b><span>stories · ${fmt(tot)} timed</span></div><div class="stat"><b>${nL}</b><span>SFX</span></div><div class="stat"><b>${P.bgm.length}</b><span>music layers</span></div><div class="stat"><b>${P.assets.length}</b><span>audio files</span></div><div class="stat"><b style="color:${errs?'var(--err)':warns?'var(--warn)':'var(--sfx)'}">${errs+warns}</b><span>${errs} errors · ${warns} warnings</span></div></div>
  <div class="card"><h3 style="font-size:17px;margin-bottom:6px">Checks</h3>${iss.length?`<ul class="iss">${iss.map(i=>`<li><span class="lv ${i.lvl}">${{err:'Error',warn:'Warning',info:'Note'}[i.lvl]}</span><span>${esc(i.msg)}</span>${i.sid?`<button data-a="goto" data-s="${i.sid}" data-l="${i.lid||''}">Open</button>`:''}</li>`).join('')}</ul>`:'<p class="hint">Everything checks out.</p>'}</div>
  <div class="card"><h3 style="font-size:17px;margin-bottom:10px">Export</h3>
-  <div class="exg"><button class="btn pri" data-a="sheet">${ic('spec')} Spec sheet (print / PDF)</button><button class="btn" data-a="dlJson">${ic('download')} Spec JSON</button><button class="btn" data-a="cpJson">${ic('copy')} Copy JSON</button><button class="btn" data-a="dlMd">${ic('download')} Markdown</button><button class="btn" data-a="cpMd">${ic('copy')} Copy Markdown</button><button class="btn" data-a="dlCsv">${ic('download')} CSV</button><button class="btn" data-a="dlBundle">${ic('download')} Bundle with audio + images</button></div>
+  <div class="exg"><button class="btn pri" data-a="sheet">${ic('spec')} Spec sheet (print / PDF)</button><button class="btn" data-a="dlJson">${ic('download')} Spec JSON</button><button class="btn" data-a="cpJson">${ic('copy')} Copy JSON</button><button class="btn" data-a="dlMd">${ic('download')} Markdown</button><button class="btn" data-a="cpMd">${ic('copy')} Copy Markdown</button><button class="btn" data-a="dlCsv">${ic('download')} CSV</button><button class="btn" data-a="dlBundle">${ic('download')} Bundle with audio + images</button><button class="btn" data-a="dlZip">${ic('download')} Audio files (zip)</button></div>
   <h3 style="font-size:17px;margin:18px 0 10px">Mobile preview</h3>
   <div class="exg"><button class="btn pri" data-a="pubPreview">${ic('download')} Publish mobile preview</button><button class="btn" data-a="openPreview">${ic('play')} Open preview on this device</button><button class="btn" data-a="cpPreview">${ic('copy')} Copy phone link</button><button class="btn" data-a="pvRename">${pvName()?'Name: '+esc(pvName())+' · change':'Set your name'}</button></div>
   <p class="hint">${pvName()?`1. “Publish mobile preview” downloads <b>${esc(pvName())}.json</b> (stories, sounds and images in one file).<br>2. Upload it to the repo’s <b>preview/</b> folder${pvUpload()?` — <a href="${pvUpload()}" target="_blank" rel="noopener">open the upload page</a>`:''}. Upload again with the same name to update it.<br>3. Your phone link, ready about a minute later: <b>${esc(pvLink())}</b>`:'Set your name first. Each person gets their own preview file and phone link.'}</p>
   <h3 style="font-size:17px;margin:18px 0 10px">Import</h3>
-  <div class="exg"><button class="btn" data-a="import">${ic('upload')} Import spec or bundle</button><button class="btn dan" data-a="newProject">${ic('trash')} Start an empty project</button><button class="btn" data-a="demo">Reload demo</button></div>
+  <div class="exg"><button class="btn" data-a="import">${ic('upload')} Import spec or bundle</button><button class="btn dan" data-a="newProject">${ic('trash')} Start an empty project</button><button class="btn" data-a="demo">Reset to default</button></div>
   <p class="hint">Importing replaces this project (you can undo). A spec without audio keeps file names, so dropping the files into the Library relinks them.</p>
   <details><summary class="hint" style="cursor:pointer;margin-top:10px">Preview spec JSON</summary><pre>${esc(JSON.stringify(specJSON(),null,2))}</pre></details></div>
  <div class="card"><h3 style="font-size:17px;margin-bottom:6px">Field reference for developers</h3><div class="scroll"><table class="ref"><thead><tr><th>Field</th><th>Values</th><th>Meaning</th></tr></thead><tbody>${ref.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div></div>
@@ -998,6 +988,25 @@ function md(){const t=ms=>(ms/1000).toFixed(2)+'s',L=[`# ${P.name} — sound spe
 function csv(){const cols=['storyIndex','story','advance','storyDurationMs','actionName','sfx','category','file','fileLink','enabled','trigger','tapArea','lenMs','eventName','afterSfx','startMs','endMs','mode','loopCount','gapMs','waitMinMs','waitMaxMs','volume','fadeInMs','fadeOutMs','duckBgm','volumeVariance','pan','rate','rateVariance','trimStartMs','trimEndMs','group','priority','haptic','tail','notes'];
  const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const rows=[cols.join(',')];
  P.stories.forEach((s,i)=>s.layers.forEach(l=>rows.push([i+1,s.name,s.advance,s.durationMs,s.actionName,l.name,KCAT[kindOf(l)],aName(l.assetId),linkOf(l),l.enabled,l.trigger,l.trigger==='tap'?areaOf(l,s):'',l.lenMs,l.eventName,s.layers.find(x=>x.id===l.afterId)?.name||'',l.startMs,l.endMs,l.mode,l.loopCount,l.gapMs,l.waitMinMs,l.waitMaxMs,l.volume,l.fadeInMs,l.fadeOutMs,l.duckBgm,l.volumeVariance,l.pan,l.rate,l.rateVariance,l.trimStartMs,l.trimEndMs,l.group,l.priority,l.haptic,l.tail,l.notes].map(q).join(','))));return rows.join('\n')}
+/* ---------- zip (stored, no compression: audio is already compressed) ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function makeZip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+ for(const f of files){const nm=enc.encode(f.name),d=f.data,crc=crc32(d),h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,33,true);
+  h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
+  parts.push(h.buffer,nm,d);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,0,true);c.setUint16(14,33,true);
+  c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);cen.push(c.buffer,nm);
+  off+=30+nm.length+d.length}
+ const csize=cen.reduce((n,b)=>n+b.byteLength,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csize,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cen,e.buffer],{type:'application/zip'})}
+async function audioZip(){const files=[],used=new Set();
+ for(const a of P.assets){const b=await DB.get('blobs',a.id);if(!b)continue;
+  let n=(a.kind==='bgm'?'music/':'sfx/')+(a.name||'sound').replace(/[\\/:*?"<>|]+/g,'_'),k=2;const m=n.match(/^(.*?)(\.[^.\/]+)?$/);while(used.has(n.toLowerCase()))n=m[1]+' ('+(k++)+')'+(m[2]||'');used.add(n.toLowerCase());
+  files.push({name:n,data:new Uint8Array(await b.arrayBuffer())})}
+ if(!files.length){toast('No audio files to download');return}
+ toast('Zipping '+files.length+' audio files…');download(slug()+'-audio.zip',makeZip(files),'application/zip')}
 const slug=()=>(P.name||'project').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'project';
 let dlCap=null;try{window.claude?.use?.('downloads').then(d=>{dlCap=d}).catch(()=>{})}catch(e){}
 async function download(name,data,type){if(dlCap){try{await dlCap.save({filename:name,data});toast(`Saved ${name}`)}catch(e){toast('Save was cancelled or blocked; use Copy instead')}return}
@@ -1119,7 +1128,7 @@ const A={
  pick:b=>{if(b.dataset.id===ui.storyId)tapStory(b.dataset.id,'frame');else pickStory(b.dataset.id)},
  playToggle:()=>{if(ui.playing||ui.paused){A.pause();return}A.playAll()},
  playAll:()=>{if(!P.stories.length)return;ui.storyId=P.stories[0].id;ui.playhead=0;render();E.play(P.stories[0].id,0)},
- addStory:()=>{const s=newStory({name:`Story ${P.stories.length+1}`});edit(()=>P.stories.push(s));ui.view='stories';pickStory(s.id);toast('Story added')},
+ addStory:()=>{const nx=P.stories.reduce((m,x)=>{const k=/^Story (\d+)$/.exec(x.name);return k?Math.max(m,+k[1]):m},0)+1,s=newStory({name:`Story ${nx}`});edit(()=>P.stories.push(s));ui.view='stories';pickStory(s.id);toast('Story added')},
  rmStory:async b=>{const s=story(b.dataset.id);if(!s)return;if(s.layers.length&&!await ask('Remove story?',`“${s.name}” and its ${s.layers.length} SFX will be removed. You can undo.`,'Remove',true))return;
   if(E.playing)E.stop();const i=P.stories.indexOf(s);edit(()=>{P.stories=P.stories.filter(x=>x!==s);P.bgm.forEach(x=>{if(x.fromId===s.id)x.fromId=P.stories[Math.min(i,P.stories.length-1)]?.id||null;if(x.toId===s.id)x.toId=P.stories[Math.max(0,i-1)]?.id||null})});
   if(ui.storyId===s.id){ui.storyId=P.stories[Math.max(0,i-1)]?.id||null;ui.sel=null}render();toast('Story removed — undo to restore')},
@@ -1170,6 +1179,7 @@ const A={
  dlMd:()=>download(slug()+'-sfx-spec.md',md(),'text/markdown'),cpMd:()=>copy(md(),'Markdown'),
  dlCsv:()=>download(slug()+'-sfx.csv',csv(),'text/csv'),
  dlBundle:()=>bundle(),
+ dlZip:()=>audioZip(),
  pubPreview:async()=>{const n=await needName();if(!n)return;toast('Packing the preview…');download(n+'.json',await bundleJSON(),'application/json');if(ui.view==='spec')render()},
  pvRename:async()=>{if(await askName())render()},
  pvMenu:b=>{const w=b.parentElement,open=w.querySelector('.amenu');if(open){open.remove();b.setAttribute('aria-expanded','false');return}
@@ -1178,7 +1188,7 @@ const A={
  cpPreview:async()=>{$('.amenu')?.remove();const n=await needName();if(!n)return;copy(pvLink(n),'Your phone link');if(ui.view==='spec')render()},
  import:()=>$('#importIn').click(),
  newProject:async()=>{if(!await ask('Start an empty project?','Stories, music and SFX are cleared. Audio files stay in the Library. You can undo.','Clear',true))return;E.stop();edit(()=>{const p=blank('Untitled project');p.assets=P.assets;p.stories=[newStory({name:'Story 1'})];P=p});ui.storyId=null;ui.sel=null;afterLoad()},
- demo:async()=>{if(!await ask('Reload the demo?','Replaces this project with the sample stories and fresh placeholder sounds. You can undo.','Reload'))return;E.stop();const p=await seed();edit(()=>{P=p});ui.storyId=null;ui.sel=null;afterLoad()}
+ demo:async()=>{if(!await ask('Reset to default?','Replaces this project with two empty stories, “Start page” and “Intro”, and an empty library. You can undo.','Reset'))return;E.stop();const p=await seed();edit(()=>{P=p});ui.storyId=null;ui.sel=null;afterLoad()}
 };
 function moveStory(d){const s=cur(),i=P.stories.indexOf(s),j=i+d;if(j<0||j>=P.stories.length)return;edit(()=>{P.stories.splice(i,1);P.stories.splice(j,0,s)});render()}
 function moveLayer(d){const s=cur(),l=curLayer(),i=s.layers.indexOf(l),j=i+d;if(!l||j<0||j>=s.layers.length)return;edit(()=>{s.layers.splice(i,1);s.layers.splice(j,0,l)});rTL()}
@@ -1249,9 +1259,15 @@ document.addEventListener('pointermove',e=>{
  rTL();const si=$('#insp [data-f="startMs"]'),ei=$('#insp [data-f="endMs"]');if(si)si.value=sec(l.startMs);if(ei)ei.value=sec(l.endMs)});
 document.addEventListener('pointerup',()=>{if(zscrub){zscrub=null;if(E.playing)E.play(ui.storyId,ui.playhead);return}if(scrub){scrub=null;if(E.playing)E.play(cur().id,ui.playhead);return}if(bdrag){const m=bdrag.moved;bdrag=null;if(m){rInsp();rTL();replay()}else A.selBgm({dataset:{id:ui.sel?.id}});return}if(drag){const m=drag.moved;drag=null;if(m)replay()}});
 document.addEventListener('pointercancel',()=>{drag=null;scrub=null;bdrag=null;zscrub=null});
-document.addEventListener('dragover',e=>{const z=e.target.closest('#tl,#drop,.fr');if(!z)return;e.preventDefault();z.classList.add(z.id==='tl'?'drop':'on')});
-document.addEventListener('dragleave',e=>{const z=e.target.closest('#tl,#drop,.fr');if(z&&!z.contains(e.relatedTarget))z.classList.remove('drop','on')});
-document.addEventListener('drop',async e=>{const z=e.target.closest('#tl,#drop,.fr');if(!z)return;e.preventDefault();z.classList.remove('drop','on');const fs=[...e.dataTransfer.files];if(!fs.length)return;
+let sdrag=null;
+const sdClear=()=>document.querySelectorAll('.fw.dl,.fw.dr').forEach(x=>x.classList.remove('dl','dr'));
+document.addEventListener('dragstart',e=>{const w=e.target.closest?.('.fw[data-sid]');if(!w)return;sdrag=w.dataset.sid;w.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',sdrag)}catch(_){}});
+document.addEventListener('dragend',()=>{sdrag=null;sdClear();document.querySelectorAll('.fw.dragging').forEach(x=>x.classList.remove('dragging'))});
+document.addEventListener('dragover',e=>{if(sdrag){const w=e.target.closest('.fw[data-sid]');if(!w)return;e.preventDefault();e.dataTransfer.dropEffect='move';const r=w.getBoundingClientRect(),after=e.clientX>r.left+r.width/2;sdClear();if(w.dataset.sid!==sdrag)w.classList.add(after?'dr':'dl');return}const z=e.target.closest('#tl,#drop,.fr');if(!z)return;e.preventDefault();z.classList.add(z.id==='tl'?'drop':'on')});
+document.addEventListener('dragleave',e=>{if(sdrag)return;const z=e.target.closest('#tl,#drop,.fr');if(z&&!z.contains(e.relatedTarget))z.classList.remove('drop','on')});
+document.addEventListener('drop',async e=>{if(sdrag){e.preventDefault();const w=e.target.closest('.fw[data-sid]'),id=sdrag;sdrag=null;sdClear();if(!w||w.dataset.sid===id)return;
+  const r=w.getBoundingClientRect(),after=e.clientX>r.left+r.width/2;
+  edit(()=>{const from=sIdx(id),mv=P.stories.splice(from,1)[0];let to=sIdx(w.dataset.sid)+(after?1:0);P.stories.splice(to,0,mv)});render();toast('Story moved');return}const z=e.target.closest('#tl,#drop,.fr');if(!z)return;e.preventDefault();z.classList.remove('drop','on');const fs=[...e.dataTransfer.files];if(!fs.length)return;
  if(z.classList.contains('fr')){const img=fs.find(f=>/^image\//.test(f.type));if(img)setImage(z.dataset.id,img);return}
  if(z.id==='drop'){await addFiles(fs);render();return}
  const tli=z.querySelector('.tli'),r=tli.getBoundingClientRect(),t=snap(Math.max(0,(e.clientX-r.left-lw())/ui.pps*1000));
@@ -1278,7 +1294,7 @@ let rzT,lastW=innerWidth<=760;addEventListener('resize',()=>{clearTimeout(rzT);r
  $('#bUndo').innerHTML=ic('undo');$('#bPv').innerHTML='Mobile preview '+ic('chev');$('#bRedo').innerHTML=ic('redo');
  await DB.open();await refreshHave();
  let p=await DB.get('kv',KEY);
- if(!p||!Array.isArray(p.stories)){$('#main').innerHTML='<div class="empt">Setting up the demo stories and placeholder sounds…</div>';p=await seed();await DB.put('kv',KEY,p)}
+ if(!p||!Array.isArray(p.stories)){$('#main').innerHTML='<div class="empt">Setting up…</div>';p=await seed();await DB.put('kv',KEY,p)}
  p={...blank(p.name||'Project'),...p};p.stories=p.stories.map(s=>newStory({...s,layers:(s.layers||[]).map(l=>newLayer(l))}));p.bgm=(p.bgm||[]).map(b=>newBgm(b));
  P=p;ui.storyId=P.stories[0]?.id||null;$('#pname').value=P.name;$('#saved').textContent=DB.db?'Saved on this device':'Storage off — export to keep work';
  render();
